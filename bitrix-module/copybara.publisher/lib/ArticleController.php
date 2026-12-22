@@ -7,24 +7,37 @@ class ArticleController
     private $articles;
     /** @var ReferenceService */
     private $references;
+    /** @var SchemaService|null */
+    private $schema;
     /** @var string */
     private $version;
 
-    public function __construct(ArticleService $articles, ReferenceService $references, $version = '1.0.0')
+    public function __construct(ArticleService $articles, ReferenceService $references, $version = '1.2.0', ?SchemaService $schema = null)
     {
         $this->articles = $articles;
         $this->references = $references;
+        $this->schema = $schema;
         $this->version = $version;
     }
 
-    public function dispatch($method, $path, $client, $rawBody, array $headers)
+    public function dispatch($method, $path, $client, $rawBody, array $headers, array $query = [])
     {
         $method = strtoupper((string) $method);
         $path = '/' . trim((string) $path, '/');
         if ($path === '/health' && $method === 'GET') {
             return ['http' => 200, 'body' => ['status' => 'ok', 'module' => 'copybara.publisher', 'version' => $this->version]];
         }
+        if ($path === '/schema' && $method === 'GET') {
+            if (!$this->schema) {
+                throw new ApiException('Schema discovery is unavailable', 500, 'not_configured');
+            }
+            return ['http' => 200, 'body' => ['status' => 'success'] + $this->schema->describe($query)];
+        }
         if ($path === '/references' && $method === 'GET') {
+            if ($this->schema && (!empty($query['iblock_id']) || !empty($query['section_property']) || !empty($query['section_mode']))) {
+                $schema = $this->schema->describe($query);
+                return ['http' => 200, 'body' => ['status' => 'success'] + $schema['references'] + ['mapping' => $schema['mapping']]];
+            }
             return ['http' => 200, 'body' => ['status' => 'success'] + $this->references->list()];
         }
 

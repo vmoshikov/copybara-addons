@@ -11,7 +11,7 @@ Copybara (Копибара, copybara.ai) через REST API и MCP работа
 Публикация на сайт идёт в сохранённую цель **1С-Битрикс**. Модуль на сайте принимает JSON:
 
 - `GET /api/copybara/v1/health`
-- `GET /api/copybara/v1/references`
+- `GET /api/copybara/v1/references` — разделы или рубрики, авторы и типы
 - `POST /api/copybara/v1/articles`
 - `GET /api/copybara/v1/articles/{external_id}`
 - `PATCH /api/copybara/v1/articles/{external_id}`

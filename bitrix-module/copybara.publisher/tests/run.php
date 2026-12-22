@@ -15,10 +15,12 @@ use Copybara\Publisher\FrontController;
 use Copybara\Publisher\HmacAuthenticator;
 use Copybara\Publisher\HtmlSanitizer;
 use Copybara\Publisher\Ip;
+use Copybara\Publisher\MappingSuggester;
 use Copybara\Publisher\MediaFetcher;
 use Copybara\Publisher\MemoryStore;
 use Copybara\Publisher\PropertyMapper;
 use Copybara\Publisher\ReferenceService;
+use Copybara\Publisher\SchemaService;
 use Copybara\Publisher\SlugBuilder;
 
 $failed = 0;
@@ -291,7 +293,8 @@ t_assert($published['body']['article_status'] === 'published', 'Publish flips st
 $store2 = new MemoryStore();
 $refs2 = new ReferenceService($store2);
 $svc2 = new ArticleService($store2, $refs2, ['default_status' => 'draft']);
-$ctrl2 = new ArticleController($svc2, $refs2);
+$schema2 = new SchemaService($store2, $refs2);
+$ctrl2 = new ArticleController($svc2, $refs2, '1.2.0', $schema2);
 $allowOk = new AllowList(
     'https://copybara.ai/.well-known/copybara-publisher.json',
     function () {
@@ -355,7 +358,146 @@ $health = FrontController::handle([
     'controller' => $ctrl2,
     'logger' => new Copybara\Publisher\JsonLogger(function () {}),
 ]);
-t_assert($health['http'] === 200 && $health['body']['version'] === '1.0.0', 'Health is public');
+t_assert($health['http'] === 200 && $health['body']['version'] === '1.2.0', 'Health is public');
+
+// --- property catalogs instead of iblock sections ---
+$propStore = MemoryStore::propertyCatalog();
+$propRefs = new ReferenceService($propStore);
+$propList = $propRefs->list();
+t_assert(count($propList['sections']) === 2 && $propList['sections'][0]['id'] === 193275, 'References list rubric elements when sections are properties');
+t_assert(count($propList['authors']) === 1 && $propList['authors'][0]['id'] === 184, 'References list authors');
+t_assert(count($propList['types']) === 2 && $propList['types'][1]['id'] === 33, 'References list types');
+
+$propService = new ArticleService($propStore, $propRefs, [
+    'default_status' => 'draft',
+    'section_property' => 'rubrika',
+    'author_property' => 'author',
+    'type_property' => 'type',
+]);
+$missingType = t_throws(function () use ($propService, $client) {
+    $propService->create($client, [
+        'external_id' => 'uuid-prop-missing',
+        'title' => 'Без типа',
+        'section_id' => 237781,
+        'author_id' => 184,
+        'detail_html' => '<p>x</p>',
+    ]);
+}, ApiException::class, 'Configured type property requires type_id or a default');
+if ($missingType) {
+    t_assert($missingType->getHttpStatus() === 422, 'Missing type uses HTTP 422');
+}
+
+$propCreated = $propService->create($client, [
+    'external_id' => 'uuid-prop-1',
+    'title' => 'Рубрика',
+    'slug' => 'rubrika-test',
+    'lead' => 'Лид',
+    'detail_html' => '<p>Текст</p>',
+    'rubric_id' => 237781,
+    'author_id' => 184,
+    'type_id' => 32,
+    'status' => 'draft',
+]);
+$propElement = $propStore->getElement($propCreated['body']['element_id']);
+t_assert($propCreated['http'] === 201, 'Property-mode create returns 201');
+t_assert(empty($propElement['IBLOCK_SECTION_ID']), 'Property-mode create does not write IBLOCK_SECTION_ID');
+t_assert(isset($propElement['PROPERTY_VALUES'][41]) && (int) $propElement['PROPERTY_VALUES'][41] === 237781, 'Rubric is stored by numeric property ID');
+t_assert(isset($propElement['PROPERTY_VALUES'][42]) && (int) $propElement['PROPERTY_VALUES'][42] === 184, 'Author is stored by numeric property ID');
+t_assert(isset($propElement['PROPERTY_VALUES'][43]) && (int) $propElement['PROPERTY_VALUES'][43] === 32, 'Type is stored by numeric property ID');
+t_assert(strpos($propElement['CODE'], 'novosti_') === 0, 'Created CODE keeps rubric code prefix');
+
+$defaultStore = MemoryStore::propertyCatalog();
+$defaultRefs = new ReferenceService($defaultStore);
+$defaultService = new ArticleService($defaultStore, $defaultRefs, [
+    'default_status' => 'draft',
+    'section_property' => 'rubrika',
+    'author_property' => 'author',
+    'type_property' => 'type',
+    'default_author_id' => 184,
+    'default_type_id' => 33,
+]);
+$defaultCreated = $defaultService->create($client, [
+    'external_id' => 'uuid-prop-default',
+    'title' => 'Дефолты',
+    'section_id' => 193275,
+    'detail_html' => '<p>x</p>',
+]);
+$defaultElement = $defaultStore->getElement($defaultCreated['body']['element_id']);
+t_assert((int) $defaultElement['PROPERTY_VALUES'][42] === 184 && (int) $defaultElement['PROPERTY_VALUES'][43] === 33, 'Default author and type are applied');
+
+$unknownRubric = t_throws(function () use ($propService, $client) {
+    $propService->create($client, [
+        'external_id' => 'uuid-prop-bad',
+        'title' => 'Нет рубрики',
+        'section_id' => 10,
+        'author_id' => 184,
+        'type_id' => 32,
+        'detail_html' => '<p>x</p>',
+    ]);
+}, ApiException::class, 'Unknown rubric element is rejected');
+if ($unknownRubric) {
+    t_assert($unknownRubric->getHttpStatus() === 422, 'Unknown rubric uses HTTP 422');
+}
+
+// --- schema discovery and mapping ---
+$schemaStore = MemoryStore::propertyCatalog();
+$schemaRefs = new ReferenceService($schemaStore);
+$schema = new SchemaService($schemaStore, $schemaRefs);
+$suggested = MappingSuggester::suggest($schemaStore->listIblocks());
+t_assert((int) $suggested['iblock_id'] === 2, 'Suggester picks the news iblock');
+t_assert($suggested['section_mode'] === 'property' && $suggested['section_property'] === 'RUBRIKA', 'Suggester maps rubric property when iblock has no sections');
+t_assert($suggested['lead_property'] === 'SUBTITLE' && $suggested['cover_property'] === 'IMAGES', 'Suggester maps lead and cover properties');
+t_assert($suggested['author_property'] === 'AUTHOR' && $suggested['type_property'] === 'TYPE', 'Suggester maps author and type properties');
+
+$described = $schema->describe([]);
+t_assert(count($described['iblocks']) === 1 && (int) $described['suggested']['iblock_id'] === 2, 'Schema lists site iblocks and a suggested mapping');
+t_assert(count($described['references']['sections']) === 2, 'Schema loads catalogs for the suggested mapping');
+
+$plainStore = new MemoryStore();
+$plainSuggest = MappingSuggester::suggest($plainStore->listIblocks());
+t_assert((int) $plainSuggest['iblock_id'] === 2 && $plainSuggest['section_mode'] === 'sections', 'Suggester prefers a news iblock with sections over a catalog');
+
+$mapStore = MemoryStore::propertyCatalog();
+$mapRefs = new ReferenceService($mapStore);
+$mapService = new ArticleService($mapStore, $mapRefs, ['default_status' => 'draft']);
+$mapCreated = $mapService->create($client, [
+    'external_id' => 'uuid-map-1',
+    'title' => 'Маппинг',
+    'slug' => 'mapping',
+    'lead' => 'Лид',
+    'detail_html' => '<p>Текст</p>',
+    'section_id' => 237781,
+    'author_id' => 184,
+    'type_id' => 32,
+    'status' => 'draft',
+    'iblock_id' => 2,
+    'mapping' => [
+        'section_mode' => 'property',
+        'section_property' => 'RUBRIKA',
+        'lead_property' => 'SUBTITLE',
+        'cover_property' => 'IMAGES',
+        'author_property' => 'AUTHOR',
+        'type_property' => 'TYPE',
+    ],
+]);
+$mapElement = $mapStore->getElement($mapCreated['body']['element_id']);
+t_assert($mapCreated['http'] === 201, 'Mapped create returns 201');
+t_assert(isset($mapElement['PROPERTY_VALUES'][44]), 'Mapped lead is written to SUBTITLE');
+t_assert(isset($mapElement['PROPERTY_VALUES'][41]) && (int) $mapElement['PROPERTY_VALUES'][41] === 237781, 'Mapped rubric is written to RUBRIKA');
+
+$badMap = t_throws(function () use ($mapService, $client) {
+    $mapService->create($client, [
+        'external_id' => 'uuid-map-bad',
+        'title' => 'Чужое свойство',
+        'section_id' => 237781,
+        'detail_html' => '<p>x</p>',
+        'iblock_id' => 2,
+        'mapping' => ['lead_property' => 'NOPE'],
+    ]);
+}, ApiException::class, 'Unknown mapped property is rejected');
+if ($badMap) {
+    t_assert($badMap->getHttpStatus() === 422, 'Unknown mapped property uses HTTP 422');
+}
 
 echo "\n$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

@@ -73,7 +73,12 @@ class FrontController
                 $client = ['client_id' => null, 'can_publish' => false, 'can_update' => false];
             }
 
-            $result = $deps['controller']->dispatch($method, $path, $client, $rawBody, $headers);
+            $query = [];
+            $queryString = parse_url((string) $request['uri'], PHP_URL_QUERY);
+            if (is_string($queryString) && $queryString !== '') {
+                parse_str($queryString, $query);
+            }
+            $result = $deps['controller']->dispatch($method, $path, $client, $rawBody, $headers, $query);
             $http = (int) $result['http'];
             $body = $result['body'];
             if (isset($body['external_id'])) {

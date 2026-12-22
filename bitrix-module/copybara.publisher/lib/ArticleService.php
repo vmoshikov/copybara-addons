@@ -24,6 +24,7 @@ class ArticleService
 
     public function create($client, array $payload, $idempotencyKey = '')
     {
+        $this->applyIncomingMap($payload);
         $externalId = $this->externalId($payload, $idempotencyKey);
         $normalized = $this->normalizePayload($payload, false);
         $this->assertPublishAllowed($client, $normalized);
@@ -68,6 +69,10 @@ class ArticleService
             throw new ApiException('Client cannot update articles', 403, 'forbidden');
         }
         $row = $this->requireMap($client, $externalId);
+        if (empty($payload['iblock_id']) && !empty($row['iblock_id'])) {
+            $payload['iblock_id'] = (int) $row['iblock_id'];
+        }
+        $this->applyIncomingMap($payload);
         $normalized = $this->normalizePayload($payload, true);
         $this->assertPublishAllowed($client, $normalized);
         $this->writeElement((int) $row['element_id'], $normalized);
@@ -137,13 +142,32 @@ class ArticleService
         if ($status === 'published' && empty($payload['_client_can_publish']) && empty($this->config['_force_publish_check_skip'])) {
             // publish flag is checked by caller via client; keep draft unless client may publish
         }
-        $sectionId = isset($payload['section_id']) ? (int) $payload['section_id'] : 0;
+        $sectionId = $this->payloadId($payload, ['section_id', 'rubric_id']);
         $section = null;
         if ($sectionId > 0) {
             $section = $this->references->requireSection($sectionId);
         } elseif (!$partial) {
             throw new ApiException('section_id is required', 422, 'validation_error');
         }
+
+        $author = $this->resolveCatalogValue(
+            $payload,
+            ['author_id'],
+            'author_property',
+            'default_author_id',
+            'requireAuthor',
+            'author_id is required',
+            $partial
+        );
+        $type = $this->resolveCatalogValue(
+            $payload,
+            ['type_id'],
+            'type_property',
+            'default_type_id',
+            'requireType',
+            'type_id is required',
+            $partial
+        );
 
         $html = isset($payload['detail_html']) ? (string) $payload['detail_html'] : (isset($payload['html']) ? (string) $payload['html'] : '');
         $html = HtmlSanitizer::sanitize($html);
@@ -191,6 +215,8 @@ class ArticleService
             'detail_html' => $html,
             'section_id' => $section ? (int) $section['id'] : 0,
             'section_code' => $section ? (string) $section['code'] : '',
+            'author_id' => $author ? (int) $author['id'] : 0,
+            'type_id' => $type ? (int) $type['id'] : 0,
             'code' => $code,
             'status' => $status,
             'cover_url' => $coverUrl,
@@ -226,12 +252,24 @@ class ArticleService
             $tagsCode = !empty($this->config['tags_property']) ? $this->config['tags_property'] : 'TAGS';
             $symbolic[$tagsCode] = implode(',', $normalized['tags']);
         }
+        $sectionProperty = $this->configCode('section_property');
+        if ($sectionProperty !== '' && $normalized['section_id'] > 0) {
+            $symbolic[$sectionProperty] = $normalized['section_id'];
+        }
+        $authorProperty = $this->configCode('author_property');
+        if ($authorProperty !== '' && $normalized['author_id'] > 0) {
+            $symbolic[$authorProperty] = $normalized['author_id'];
+        }
+        $typeProperty = $this->configCode('type_property');
+        if ($typeProperty !== '' && $normalized['type_id'] > 0) {
+            $symbolic[$typeProperty] = $normalized['type_id'];
+        }
         $props = $mapper->mapValues($symbolic);
         $fields = [
             'NAME' => $normalized['title'] !== '' ? $normalized['title'] : null,
             'CODE' => $normalized['code'],
             'IBLOCK_ID' => (int) $this->store->iblockId,
-            'IBLOCK_SECTION_ID' => $normalized['section_id'] ?: null,
+            'IBLOCK_SECTION_ID' => $sectionProperty === '' ? ($normalized['section_id'] ?: null) : null,
             'DETAIL_TEXT' => $normalized['detail_html'],
             'DETAIL_TEXT_TYPE' => 'html',
             'PREVIEW_TEXT' => $normalized['lead'],
@@ -252,6 +290,70 @@ class ArticleService
             throw new ApiException('title is required', 422, 'validation_error');
         }
         return $this->store->addElement($fields);
+    }
+
+    private function applyIncomingMap(array $payload)
+    {
+        $mapping = [];
+        if (!empty($payload['mapping']) && is_array($payload['mapping'])) {
+            $mapping = $payload['mapping'];
+        }
+        foreach (['section_mode', 'section_property', 'lead_property', 'cover_property', 'tags_property', 'author_property', 'type_property'] as $key) {
+            if (isset($payload[$key])) {
+                $mapping[$key] = $payload[$key];
+            }
+        }
+        $iblockId = 0;
+        if (!empty($payload['iblock_id'])) {
+            $iblockId = (int) $payload['iblock_id'];
+        } elseif (!empty($mapping['iblock_id'])) {
+            $iblockId = (int) $mapping['iblock_id'];
+        }
+        if ($iblockId <= 0 && !$mapping) {
+            return;
+        }
+        if (!method_exists($this->store, 'applyMapping')) {
+            return;
+        }
+        $applied = $this->store->applyMapping($iblockId, $mapping);
+        if (is_array($applied)) {
+            foreach ($applied as $key => $value) {
+                $this->config[$key] = $value;
+            }
+        }
+    }
+
+    private function payloadId(array $payload, array $keys)
+    {
+        foreach ($keys as $key) {
+            if (isset($payload[$key]) && (int) $payload[$key] > 0) {
+                return (int) $payload[$key];
+            }
+        }
+        return 0;
+    }
+
+    private function configCode($key)
+    {
+        return isset($this->config[$key]) ? strtoupper(trim((string) $this->config[$key])) : '';
+    }
+
+    private function resolveCatalogValue(array $payload, array $keys, $propertyKey, $defaultKey, $requireMethod, $missingMessage, $partial)
+    {
+        if ($this->configCode($propertyKey) === '') {
+            return null;
+        }
+        $id = $this->payloadId($payload, $keys);
+        if ($id <= 0 && isset($this->config[$defaultKey])) {
+            $id = (int) $this->config[$defaultKey];
+        }
+        if ($id <= 0) {
+            if ($partial) {
+                return null;
+            }
+            throw new ApiException($missingMessage, 422, 'validation_error');
+        }
+        return $this->references->{$requireMethod}($id);
     }
 
     private function payloadHash(array $normalized)

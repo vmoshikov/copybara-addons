@@ -2,7 +2,7 @@
 
 Модуль 1С-Битрикс: Управление сайтом для публикации материалов [Copybara](https://copybara.ai) (Копибара) в инфоблок. Copybara на copybara.ai готовит текст как генератор новостей и SEO-генератор для сайта, модуль записывает черновик или публикацию.
 
-- Версия: 1.0.0
+- Версия: 1.2.0
 - PHP: 7.4+
 - API: `/api/copybara/v1`
 
@@ -42,7 +42,8 @@
 | Метод | Путь | Назначение |
 | --- | --- | --- |
 | GET | `/health` | Живость и версия |
-| GET | `/references` | Разделы инфоблока |
+| GET | `/schema` | Инфоблоки сайта и предложенное сопоставление полей |
+| GET | `/references` | Разделы инфоблока или рубрики из свойства, авторы и типы |
 | POST | `/articles` | Создать материал идемпотентно |
 | GET | `/articles/{external_id}` | Статус |
 | PATCH | `/articles/{external_id}` | Обновить при `can_update` |
@@ -52,9 +53,11 @@
 
 ## Поля статьи
 
-`external_id`, `title`, `slug`, `lead`, `detail_html`, `section_id`, `status` (`draft`/`published`), `cover_url`, `cover_alt`, `tags`, `seo`, `publish_at`.
+`external_id`, `title`, `slug`, `lead`, `detail_html`, `section_id` (или `rubric_id`), `author_id`, `type_id`, `status` (`draft`/`published`), `cover_url`, `cover_alt`, `tags`, `seo`, `publish_at`.
 
-`CODE` собирается как `<код_раздела>_YYYY_MM_DD_<slug>`. Свойства пишутся по числовым ID, которые модуль резолвит из символьных кодов.
+Если задано свойство рубрики, `section_id` — ID значения этого свойства, а не `IBLOCK_SECTION_ID`. Автор и тип пишутся в настроенные свойства; если в запросе их нет, модуль берёт ID по умолчанию из настроек.
+
+`CODE` собирается как `<код_раздела_или_рубрики>_YYYY_MM_DD_<slug>`. Свойства пишутся по числовым ID, которые модуль резолвит из символьных кодов.
 
 Картинки: только HTTPS, запрет private/loopback/metadata IP, лимит размера, проверка MIME.
 

@@ -32,12 +32,10 @@ class Config
             }
         }
 
-        $allowed = [];
-        foreach (preg_split('/[,\s]+/', (string) $get('allowed_section_ids', '')) as $id) {
-            if ($id !== '' && ctype_digit($id)) {
-                $allowed[] = (int) $id;
-            }
-        }
+        $allowed = self::idList($get('allowed_section_ids', ''));
+        $allowedAuthors = self::idList($get('allowed_author_ids', ''));
+        $allowedTypes = self::idList($get('allowed_type_ids', ''));
+        $allowedIblocks = self::idList($get('allowed_iblock_ids', ''));
         $proxies = [];
         foreach (preg_split('/[,\s]+/', (string) $get('trusted_proxies', '')) as $cidr) {
             if ($cidr !== '') {
@@ -51,9 +49,16 @@ class Config
             'cover_property' => (string) $get('cover_property', ''),
             'tags_property' => (string) $get('tags_property', ''),
             'section_property' => (string) $get('section_property', ''),
+            'author_property' => (string) $get('author_property', ''),
+            'type_property' => (string) $get('type_property', ''),
+            'default_author_id' => (int) $get('default_author_id', '0'),
+            'default_type_id' => (int) $get('default_type_id', '0'),
             'seo_enabled' => $get('seo_enabled', 'Y') === 'Y',
             'default_status' => (string) $get('default_status', 'draft'),
             'allowed_section_ids' => $allowed,
+            'allowed_author_ids' => $allowedAuthors,
+            'allowed_type_ids' => $allowedTypes,
+            'allowed_iblock_ids' => $allowedIblocks,
             'set_preview_picture' => $get('set_preview_picture', 'Y') === 'Y',
             'set_detail_picture' => $get('set_detail_picture', 'Y') === 'Y',
             'image_max_bytes' => (int) $get('image_max_bytes', '5242880'),
@@ -62,6 +67,17 @@ class Config
             'trusted_proxies' => $proxies,
             'clients' => $clients,
         ];
+    }
+
+    private static function idList($raw)
+    {
+        $ids = [];
+        foreach (preg_split('/[,\s]+/', (string) $raw) as $id) {
+            if ($id !== '' && ctype_digit($id)) {
+                $ids[] = (int) $id;
+            }
+        }
+        return $ids;
     }
 
     public static function readAllowListCache()

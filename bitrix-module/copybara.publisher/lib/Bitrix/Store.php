@@ -8,6 +8,8 @@ class Store
 {
     public $iblockId;
     public $sections = [];
+    public $authors = [];
+    public $types = [];
     public $properties = [];
     private $config;
 
@@ -16,6 +18,8 @@ class Store
         $this->config = $config;
         $this->iblockId = (int) $config['iblock_id'];
         $this->loadSections();
+        $this->loadAuthors();
+        $this->loadTypes();
         $this->loadProperties();
     }
 
@@ -109,14 +113,167 @@ class Store
         ];
     }
 
+    public function listIblocks()
+    {
+        $items = [];
+        if (!\Bitrix\Main\Loader::includeModule('iblock')) {
+            return $items;
+        }
+        $res = \CIBlock::GetList(['SORT' => 'ASC', 'NAME' => 'ASC'], ['ACTIVE' => 'Y', 'CHECK_PERMISSIONS' => 'N']);
+        while ($row = $res->Fetch()) {
+            $id = (int) $row['ID'];
+            if (!$this->iblockAllowed($id)) {
+                continue;
+            }
+            $items[] = $this->describeIblock($id, $row);
+        }
+        return $items;
+    }
+
+    public function describeIblock($iblockId, $row = null)
+    {
+        $iblockId = (int) $iblockId;
+        if (!$row) {
+            $res = \CIBlock::GetByID($iblockId);
+            $row = $res ? $res->Fetch() : null;
+        }
+        if (!$row) {
+            return null;
+        }
+        return [
+            'id' => $iblockId,
+            'code' => (string) $row['CODE'],
+            'name' => (string) $row['NAME'],
+            'type' => (string) $row['IBLOCK_TYPE_ID'],
+            'section_count' => $this->countSections($iblockId),
+            'properties' => $this->listPropertyMeta($iblockId),
+        ];
+    }
+
+    public function applyMapping($iblockId, array $mapping)
+    {
+        $iblockId = (int) $iblockId;
+        if ($iblockId <= 0) {
+            $iblockId = (int) $this->config['iblock_id'];
+        }
+        if ($iblockId <= 0) {
+            throw new ApiException('iblock_id is required', 422, 'validation_error');
+        }
+        if (!$this->iblockAllowed($iblockId)) {
+            throw new ApiException('Iblock is not allowed', 422, 'invalid_iblock');
+        }
+        if (\Bitrix\Main\Loader::includeModule('iblock')) {
+            $iblock = $this->describeIblock($iblockId);
+            if (!$iblock) {
+                throw new ApiException('Unknown iblock', 422, 'invalid_iblock');
+            }
+            $known = [];
+            foreach ($iblock['properties'] as $property) {
+                $known[strtoupper($property['code'])] = true;
+            }
+            foreach (['lead_property', 'cover_property', 'tags_property', 'section_property', 'author_property', 'type_property'] as $key) {
+                if (!isset($mapping[$key])) {
+                    continue;
+                }
+                $code = strtoupper(trim((string) $mapping[$key]));
+                if ($code !== '' && empty($known[$code])) {
+                    throw new ApiException('Unknown property ' . $code, 422, 'invalid_property');
+                }
+            }
+        }
+        $this->iblockId = $iblockId;
+        $this->config['iblock_id'] = $iblockId;
+        foreach (['lead_property', 'cover_property', 'tags_property', 'section_property', 'author_property', 'type_property'] as $key) {
+            if (array_key_exists($key, $mapping)) {
+                $this->config[$key] = trim((string) $mapping[$key]);
+            }
+        }
+        if (isset($mapping['section_mode']) && $mapping['section_mode'] === 'sections') {
+            $this->config['section_property'] = '';
+        }
+        $this->loadSections();
+        $this->loadAuthors();
+        $this->loadTypes();
+        $this->loadProperties();
+        return $this->config;
+    }
+
+    public function currentMapping()
+    {
+        return [
+            'iblock_id' => (int) $this->iblockId,
+            'section_mode' => trim((string) $this->config['section_property']) === '' ? 'sections' : 'property',
+            'section_property' => (string) $this->config['section_property'],
+            'lead_property' => (string) $this->config['lead_property'],
+            'cover_property' => (string) $this->config['cover_property'],
+            'tags_property' => (string) $this->config['tags_property'],
+            'author_property' => (string) $this->config['author_property'],
+            'type_property' => (string) $this->config['type_property'],
+        ];
+    }
+
     public function sectionById($id)
     {
-        foreach ($this->sections as $section) {
-            if ((int) $section['id'] === (int) $id) {
-                return $section;
+        return $this->catalogById($this->sections, $id);
+    }
+
+    public function authorById($id)
+    {
+        return $this->catalogById($this->authors, $id);
+    }
+
+    public function typeById($id)
+    {
+        return $this->catalogById($this->types, $id);
+    }
+
+    private function catalogById(array $items, $id)
+    {
+        foreach ($items as $item) {
+            if ((int) $item['id'] === (int) $id) {
+                return $item;
             }
         }
         return null;
+    }
+
+    private function iblockAllowed($iblockId)
+    {
+        $allowed = isset($this->config['allowed_iblock_ids']) && is_array($this->config['allowed_iblock_ids'])
+            ? $this->config['allowed_iblock_ids']
+            : [];
+        if (!$allowed) {
+            return true;
+        }
+        return in_array((int) $iblockId, array_map('intval', $allowed), true);
+    }
+
+    private function countSections($iblockId)
+    {
+        $count = 0;
+        $res = \CIBlockSection::GetList([], ['IBLOCK_ID' => (int) $iblockId, 'ACTIVE' => 'Y'], false, ['ID']);
+        while ($res->Fetch()) {
+            $count++;
+        }
+        return $count;
+    }
+
+    private function listPropertyMeta($iblockId)
+    {
+        $items = [];
+        $res = \CIBlockProperty::GetList(['SORT' => 'ASC'], ['IBLOCK_ID' => (int) $iblockId, 'ACTIVE' => 'Y']);
+        while ($row = $res->Fetch()) {
+            $items[] = [
+                'id' => (int) $row['ID'],
+                'code' => (string) $row['CODE'],
+                'name' => (string) $row['NAME'],
+                'type' => (string) $row['PROPERTY_TYPE'],
+                'user_type' => isset($row['USER_TYPE']) ? (string) $row['USER_TYPE'] : '',
+                'link_iblock_id' => (int) $row['LINK_IBLOCK_ID'],
+                'multiple' => $row['MULTIPLE'] === 'Y',
+            ];
+        }
+        return $items;
     }
 
     private function ensureIblock()
@@ -189,20 +346,151 @@ class Store
         if ($this->iblockId <= 0 || !\Bitrix\Main\Loader::includeModule('iblock')) {
             return;
         }
+        $propertyCode = strtoupper(trim((string) (isset($this->config['section_property']) ? $this->config['section_property'] : '')));
+        if ($propertyCode !== '') {
+            $this->sections = $this->catalogFromProperty($propertyCode);
+            return;
+        }
+        $this->sections = $this->sectionsCatalog($this->iblockId);
+    }
+
+    private function loadAuthors()
+    {
+        $this->authors = [];
+        $propertyCode = strtoupper(trim((string) (isset($this->config['author_property']) ? $this->config['author_property'] : '')));
+        if ($propertyCode === '' || $this->iblockId <= 0 || !\Bitrix\Main\Loader::includeModule('iblock')) {
+            return;
+        }
+        $prop = $this->propertyByCode($propertyCode);
+        if ($prop && $prop['PROPERTY_TYPE'] === 'E' && (int) $prop['LINK_IBLOCK_ID'] > 0) {
+            $this->authors = $this->elementsCatalog((int) $prop['LINK_IBLOCK_ID']);
+            return;
+        }
+        $this->authors = $this->usersCatalog();
+    }
+
+    private function loadTypes()
+    {
+        $this->types = [];
+        $propertyCode = strtoupper(trim((string) (isset($this->config['type_property']) ? $this->config['type_property'] : '')));
+        if ($propertyCode === '' || $this->iblockId <= 0 || !\Bitrix\Main\Loader::includeModule('iblock')) {
+            return;
+        }
+        $this->types = $this->catalogFromProperty($propertyCode);
+    }
+
+    private function catalogFromProperty($code)
+    {
+        $prop = $this->propertyByCode($code);
+        if (!$prop) {
+            return [];
+        }
+        $type = (string) $prop['PROPERTY_TYPE'];
+        $link = (int) $prop['LINK_IBLOCK_ID'];
+        if ($type === 'E' && $link > 0) {
+            return $this->elementsCatalog($link);
+        }
+        if ($type === 'G' && $link > 0) {
+            return $this->sectionsCatalog($link);
+        }
+        if ($type === 'L') {
+            return $this->enumCatalog((int) $prop['ID']);
+        }
+        return [];
+    }
+
+    private function propertyByCode($code)
+    {
+        $res = \CIBlockProperty::GetList([], [
+            'IBLOCK_ID' => $this->iblockId,
+            'CODE' => $code,
+            'ACTIVE' => 'Y',
+        ]);
+        $row = $res ? $res->Fetch() : null;
+        return is_array($row) ? $row : null;
+    }
+
+    private function sectionsCatalog($iblockId)
+    {
+        $items = [];
         $res = \CIBlockSection::GetList(
             ['SORT' => 'ASC'],
-            ['IBLOCK_ID' => $this->iblockId, 'ACTIVE' => 'Y'],
+            ['IBLOCK_ID' => (int) $iblockId, 'ACTIVE' => 'Y'],
             false,
             ['ID', 'CODE', 'NAME', 'ACTIVE']
         );
-        while ($row = $res->GetNext()) {
-            $this->sections[] = [
+        while ($row = $res->Fetch()) {
+            $items[] = [
                 'id' => (int) $row['ID'],
-                'code' => $row['CODE'] !== '' ? $row['CODE'] : ('section' . $row['ID']),
+                'code' => $row['CODE'] !== '' && $row['CODE'] !== null ? $row['CODE'] : ('section' . $row['ID']),
                 'name' => $row['NAME'],
                 'active' => $row['ACTIVE'] === 'Y',
             ];
         }
+        return $items;
+    }
+
+    private function elementsCatalog($iblockId)
+    {
+        $items = [];
+        $res = \CIBlockElement::GetList(
+            ['SORT' => 'ASC', 'NAME' => 'ASC'],
+            ['IBLOCK_ID' => (int) $iblockId, 'ACTIVE' => 'Y'],
+            false,
+            false,
+            ['ID', 'CODE', 'NAME', 'ACTIVE']
+        );
+        while ($row = $res->Fetch()) {
+            $items[] = [
+                'id' => (int) $row['ID'],
+                'code' => $row['CODE'] !== '' && $row['CODE'] !== null ? $row['CODE'] : ('item' . $row['ID']),
+                'name' => $row['NAME'],
+                'active' => $row['ACTIVE'] === 'Y',
+            ];
+        }
+        return $items;
+    }
+
+    private function enumCatalog($propertyId)
+    {
+        $items = [];
+        $res = \CIBlockPropertyEnum::GetList(
+            ['SORT' => 'ASC', 'VALUE' => 'ASC'],
+            ['PROPERTY_ID' => (int) $propertyId]
+        );
+        while ($row = $res->Fetch()) {
+            $xml = isset($row['XML_ID']) ? (string) $row['XML_ID'] : '';
+            $items[] = [
+                'id' => (int) $row['ID'],
+                'code' => $xml !== '' ? $xml : ('enum' . $row['ID']),
+                'name' => $row['VALUE'],
+                'active' => true,
+            ];
+        }
+        return $items;
+    }
+
+    private function usersCatalog()
+    {
+        $items = [];
+        $by = 'ID';
+        $order = 'ASC';
+        $res = \CUser::GetList($by, $order, ['ACTIVE' => 'Y'], [
+            'FIELDS' => ['ID', 'LOGIN', 'NAME', 'LAST_NAME', 'ACTIVE'],
+        ]);
+        while ($row = $res->Fetch()) {
+            $name = trim((string) $row['NAME'] . ' ' . (string) $row['LAST_NAME']);
+            if ($name === '') {
+                $name = (string) $row['LOGIN'];
+            }
+            $items[] = [
+                'id' => (int) $row['ID'],
+                'code' => (string) $row['LOGIN'],
+                'name' => $name,
+                'active' => $row['ACTIVE'] === 'Y',
+            ];
+        }
+        return $items;
     }
 
     private function loadProperties()

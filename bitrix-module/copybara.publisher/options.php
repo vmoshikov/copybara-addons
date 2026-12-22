@@ -13,7 +13,10 @@ if ($APPLICATION->GetGroupRight($module_id) < 'W') {
 
 $fields = [
     'iblock_id', 'lead_property', 'cover_property', 'tags_property', 'section_property',
-    'seo_enabled', 'default_status', 'allowed_section_ids', 'set_preview_picture',
+    'author_property', 'type_property', 'default_author_id', 'default_type_id',
+    'seo_enabled', 'default_status', 'allowed_section_ids', 'allowed_author_ids', 'allowed_type_ids',
+    'allowed_iblock_ids',
+    'set_preview_picture',
     'set_detail_picture', 'image_max_bytes', 'image_timeout', 'allowlist_url',
     'trusted_proxies', 'clients_json',
 ];
@@ -42,11 +45,19 @@ $tabControl = new CAdminTabControl('tabControl', [
     <?= bitrix_sessid_post() ?>
     <?php $tabControl->Begin(); ?>
     <?php $tabControl->BeginNextTab(); ?>
-    <tr><td>ID инфоблока</td><td><input type="text" name="iblock_id" value="<?= htmlspecialcharsbx(Option::get($module_id, 'iblock_id', '0')) ?>"></td></tr>
+    <tr><td>ID инфоблока по умолчанию</td><td><input type="text" name="iblock_id" value="<?= htmlspecialcharsbx(Option::get($module_id, 'iblock_id', '0')) ?>"><br>Copybara может предложить другой инфоблок при подключении. Пусто или 0 — только выбор в кабинете.</td></tr>
+    <tr><td>Разрешённые ID инфоблоков</td><td><input type="text" name="allowed_iblock_ids" value="<?= htmlspecialcharsbx(Option::get($module_id, 'allowed_iblock_ids', '')) ?>"><br>Пусто — любой активный инфоблок сайта.</td></tr>
     <tr><td>Свойство лида (код)</td><td><input type="text" name="lead_property" value="<?= htmlspecialcharsbx(Option::get($module_id, 'lead_property', '')) ?>"></td></tr>
     <tr><td>Свойство обложки (код)</td><td><input type="text" name="cover_property" value="<?= htmlspecialcharsbx(Option::get($module_id, 'cover_property', '')) ?>"></td></tr>
     <tr><td>Свойство тегов (код)</td><td><input type="text" name="tags_property" value="<?= htmlspecialcharsbx(Option::get($module_id, 'tags_property', '')) ?>"></td></tr>
-    <tr><td>Разрешённые ID разделов</td><td><input type="text" name="allowed_section_ids" value="<?= htmlspecialcharsbx(Option::get($module_id, 'allowed_section_ids', '')) ?>"><br>Пусто — все активные разделы инфоблока</td></tr>
+    <tr><td>Свойство рубрики (код)</td><td><input type="text" name="section_property" value="<?= htmlspecialcharsbx(Option::get($module_id, 'section_property', '')) ?>"><br>Пусто — стандартные разделы инфоблока. Для привязки к элементам, например <code>rubrika</code>, список берётся из связанного инфоблока.</td></tr>
+    <tr><td>Свойство автора (код)</td><td><input type="text" name="author_property" value="<?= htmlspecialcharsbx(Option::get($module_id, 'author_property', '')) ?>"><br>Пусто — автор не пишется. Иначе ID пользователя <code>b_user</code> или элемента связанного инфоблока.</td></tr>
+    <tr><td>Свойство типа (код)</td><td><input type="text" name="type_property" value="<?= htmlspecialcharsbx(Option::get($module_id, 'type_property', '')) ?>"><br>Пусто — тип не пишется. Список, привязка к элементам или разделам.</td></tr>
+    <tr><td>ID автора по умолчанию</td><td><input type="text" name="default_author_id" value="<?= htmlspecialcharsbx(Option::get($module_id, 'default_author_id', '0')) ?>"></td></tr>
+    <tr><td>ID типа по умолчанию</td><td><input type="text" name="default_type_id" value="<?= htmlspecialcharsbx(Option::get($module_id, 'default_type_id', '0')) ?>"></td></tr>
+    <tr><td>Разрешённые ID разделов или рубрик</td><td><input type="text" name="allowed_section_ids" value="<?= htmlspecialcharsbx(Option::get($module_id, 'allowed_section_ids', '')) ?>"><br>Пусто — все активные разделы инфоблока или все значения свойства рубрики.</td></tr>
+    <tr><td>Разрешённые ID авторов</td><td><input type="text" name="allowed_author_ids" value="<?= htmlspecialcharsbx(Option::get($module_id, 'allowed_author_ids', '')) ?>"><br>Пусто — все авторы из справочника.</td></tr>
+    <tr><td>Разрешённые ID типов</td><td><input type="text" name="allowed_type_ids" value="<?= htmlspecialcharsbx(Option::get($module_id, 'allowed_type_ids', '')) ?>"><br>Пусто — все типы из справочника.</td></tr>
     <tr><td>Статус по умолчанию</td><td>
         <select name="default_status">
             <option value="draft" <?= Option::get($module_id, 'default_status', 'draft') === 'draft' ? 'selected' : '' ?>>draft</option>

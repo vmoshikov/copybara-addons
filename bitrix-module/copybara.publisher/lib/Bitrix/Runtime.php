@@ -7,6 +7,7 @@ use Copybara\Publisher\ArticleService;
 use Copybara\Publisher\JsonLogger;
 use Copybara\Publisher\MediaFetcher;
 use Copybara\Publisher\ReferenceService;
+use Copybara\Publisher\SchemaService;
 
 class Runtime
 {
@@ -14,11 +15,25 @@ class Runtime
     {
         $config = Config::load();
         $store = new Store($config);
-        $allowed = $config['allowed_section_ids'];
-        $references = new ReferenceService($store, $allowed);
+        $references = new ReferenceService(
+            $store,
+            $config['allowed_section_ids'],
+            isset($config['allowed_author_ids']) ? $config['allowed_author_ids'] : [],
+            isset($config['allowed_type_ids']) ? $config['allowed_type_ids'] : []
+        );
         $media = new MediaFetcher($config['image_max_bytes'], $config['image_timeout'], 3);
         $articles = new ArticleService($store, $references, $config, $media);
-        $controller = new ArticleController($articles, $references, '1.0.0');
+        $schema = new SchemaService($store, $references);
+        $version = '1.2.0';
+        $versionFile = dirname(__DIR__, 2) . '/install/version.php';
+        if (is_file($versionFile)) {
+            $arModuleVersion = [];
+            include $versionFile;
+            if (!empty($arModuleVersion['VERSION'])) {
+                $version = (string) $arModuleVersion['VERSION'];
+            }
+        }
+        $controller = new ArticleController($articles, $references, $version, $schema);
         $allowList = new AllowList(
             $config['allowlist_url'],
             ['Copybara\\Publisher\\AllowList', 'defaultFetcher'],
