@@ -46,6 +46,18 @@ class Cbai_Ai_Model_Metadata_Directory implements ModelMetadataDirectoryInterfac
         return $this->cache;
     }
 
+    /**
+     * Required by ModelMetadataDirectoryInterface (WordPress 7.0+ / php-ai-client).
+     */
+    public function hasModelMetadata(string $modelId): bool {
+        foreach ($this->listModelMetadata() as $meta) {
+            if (method_exists($meta, 'getId') && $meta->getId() === $modelId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function getModelMetadata(string $modelId): ModelMetadata {
         foreach ($this->listModelMetadata() as $meta) {
             if (method_exists($meta, 'getId') && $meta->getId() === $modelId) {

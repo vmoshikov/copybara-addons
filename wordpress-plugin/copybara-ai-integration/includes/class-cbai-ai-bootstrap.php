@@ -21,11 +21,11 @@ class Cbai_Ai_Bootstrap {
             return;
         }
 
-        require_once CBAI_PATH . 'includes/ai/class-cbai-ai-model-metadata-directory.php';
-        require_once CBAI_PATH . 'includes/ai/class-cbai-ai-text-model.php';
-        require_once CBAI_PATH . 'includes/ai/class-cbai-ai-provider.php';
-
         try {
+            require_once CBAI_PATH . 'includes/ai/class-cbai-ai-model-metadata-directory.php';
+            require_once CBAI_PATH . 'includes/ai/class-cbai-ai-text-model.php';
+            require_once CBAI_PATH . 'includes/ai/class-cbai-ai-provider.php';
+
             $registry = \WordPress\AiClient\AiClient::defaultRegistry();
             if (method_exists($registry, 'hasProvider') && $registry->hasProvider(Cbai_Ai_Provider::class)) {
                 return;

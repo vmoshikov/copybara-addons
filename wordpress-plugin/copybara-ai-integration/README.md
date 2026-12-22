@@ -2,7 +2,7 @@
 
 **Service:** [copybara.ai](https://copybara.ai)  
 **Text domain / slug:** `copybara-ai-integration` — use this string as the second argument to `__()`, `_e()`, `esc_html__()`, etc. (always a literal string; Plugin Check disallows a variable).  
-**Version:** 1.1.0 · **License:** GPL v2 or later · **Requires:** WordPress 5.8+, PHP 7.4+ (WordPress 7.0+ for AI Client / Connectors)
+**Version:** 1.1.2 · **License:** GPL v2 or later · **Requires:** WordPress 5.8+, PHP 7.4+ (WordPress 7.0+ for AI Client / Connectors)
 
 Official WordPress integration for **copybara.ai**:
 

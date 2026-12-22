@@ -16,7 +16,7 @@
 
 ### About Copybara
 
-**Copybara** ([copybara.ai](https://copybara.ai)) is an AI-assisted content workspace and text generator. You can extract articles from the open web, rewrite them in an AI editor, prepare SEO titles and covers, and publish the result to your own channels—including WordPress and 1C-Bitrix—without leaving your usual workflow.
+**Copybara** ([copybara.ai](https://copybara.ai)) is an AI-assisted content workspace. You can extract articles from the open web, rewrite them in an AI editor, prepare titles and covers, and publish the result to your own channels—including WordPress and 1C-Bitrix—without leaving your usual workflow.
 
 ### What this repository contains
 
@@ -24,14 +24,14 @@
 | --- | --- |
 | [`browser-extension/`](browser-extension/) | Extension for **Chrome**, **Edge**, and **Firefox**: send the current page to the Copybara AI editor in one click. |
 | [`wordpress-plugin/copybara-ai-integration/`](wordpress-plugin/copybara-ai-integration/) | **copybara.ai Integration** — publish/update posts via REST or admin-ajax; WordPress 7 AI provider (Copybara / OpenRouter proxy). |
-| [`bitrix-module/copybara.publisher/`](bitrix-module/copybara.publisher/) | **copybara.publisher** — Copybara (Копибара) news/SEO generator output into 1C-Bitrix iblocks via HMAC JSON API `/api/copybara/v1`. |
+| [`bitrix-module/copybara.publisher/`](bitrix-module/copybara.publisher/) | **copybara.publisher** — materials from Copybara (Копибара) into 1C-Bitrix iblocks via HMAC JSON API `/api/copybara/v1`. |
 | [`playwright-e2e/`](playwright-e2e/) | Standalone **Playwright E2E** smoke tests for local UI checks and service log collection. Not included in production deploy. |
 
 ### Presentation: what the add-ons do
 
 - **Browser extension** — On any normal `http`/`https` page, open the popup and use **Parse** (or equivalent). A new tab opens the Copybara AI editor with the page URL; parsing starts in the product. No extra copy-paste of links.
 - **WordPress** — After you install the plugin, Copybara can push generated posts to your site (title, HTML body, optional image as featured and/or in body). Re-publish updates the same post. On WordPress 7+, Copybara can appear in **Settings → Connectors** as an AI provider. In WordPress use **Settings → copybara.ai**; in Copybara use **Settings → Publishing**.
-- **1C-Bitrix** — Install `copybara.publisher` into `/local/modules/`. Copybara (Копибара, copybara.ai) prepares news and SEO texts, then posts JSON to `/api/copybara/v1/articles` with HMAC. Draft or publish, re-send updates the same element. Docs: [`bitrix-module/docs/`](bitrix-module/docs/), public pages: [copybara.ai/bitrix](https://copybara.ai/bitrix).
+- **1C-Bitrix** — Install `copybara.publisher` into `/local/modules/`. Copybara (Копибара, copybara.ai) prepares the text and cover, then posts JSON to `/api/copybara/v1/articles` with HMAC. Draft or publish, re-send updates the same element. Docs: [`bitrix-module/docs/`](bitrix-module/docs/), public pages: [copybara.ai/bitrix](https://copybara.ai/bitrix).
 
 ### Download
 
@@ -74,7 +74,7 @@ git submodule update --init --recursive
 
 ### О сервисе Copybara
 
-**Copybara** (Копибара, [copybara.ai](https://copybara.ai)) — рабочее пространство для работы с контентом с поддержкой ИИ: генератор новостей, SEO-генератор и генерация текста. Можно брать материалы с открытого веба, дорабатывать их в AI-редакторе и публиковать результат в ваши каналы — в том числе в WordPress и 1С-Битрикс — без лишних шагов.
+**Copybara** (Копибара, [copybara.ai](https://copybara.ai)) — рабочее пространство для контента с поддержкой ИИ. Можно брать материалы с открытого веба, дорабатывать их в AI-редакторе и публиковать результат в ваши каналы — в том числе в WordPress и 1С-Битрикс — без лишних шагов.
 
 ### Что в этом репозитории
 

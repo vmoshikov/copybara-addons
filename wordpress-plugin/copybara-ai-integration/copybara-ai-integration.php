@@ -3,7 +3,7 @@
  * Plugin Name: copybara.ai Integration
  * Plugin URI: https://copybara.ai/docs/publishing
  * Description: Bidirectional Copybara ↔ WordPress: publish/update posts (image placement), and Copybara as WordPress 7 AI provider (OpenRouter proxy, billed tokens).
- * Version: 1.1.0
+ * Version: 1.1.2
  * Author: Copybara
  * Author URI: https://copybara.ai
  * License: GPL v2 or later
@@ -18,7 +18,7 @@
 
 defined('ABSPATH') || exit;
 
-define('CBAI_VERSION', '1.1.0');
+define('CBAI_VERSION', '1.1.2');
 define('CBAI_PATH', plugin_dir_path(__FILE__));
 define('CBAI_URL', plugin_dir_url(__FILE__));
 // Admin settings screen slug (must match "Text Domain" / WordPress.org plugin slug).
